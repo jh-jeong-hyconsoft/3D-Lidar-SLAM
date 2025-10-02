@@ -54,6 +54,7 @@ extern "C" {
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/transform.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
+#include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <nav_msgs/msg/path.hpp>
 
 #include <lidarslam_msgs/msg/map_array.hpp>
@@ -105,18 +106,18 @@ private:
     std::packaged_task < void() > mapping_task_;
     std::future < void > mapping_future_;
 
-    geometry_msgs::msg::PoseStamped current_pose_stamped_;
+    geometry_msgs::msg::PoseStamped corrent_pose_stamped_;
     lidarslam_msgs::msg::MapArray map_array_msg_;
     nav_msgs::msg::Path path_;
     rclcpp::Publisher < geometry_msgs::msg::PoseStamped > ::SharedPtr pose_pub_;
+    rclcpp::Publisher < geometry_msgs::msg::PoseWithCovarianceStamped > ::SharedPtr pose_with_cov_pub_;
     rclcpp::Publisher < sensor_msgs::msg::PointCloud2 > ::SharedPtr map_pub_;
     rclcpp::Publisher < lidarslam_msgs::msg::MapArray > ::SharedPtr map_array_pub_;
     rclcpp::Publisher < nav_msgs::msg::Path > ::SharedPtr path_pub_;
 
     void initializePubSub();
-    void initializeMap(const pcl::PointCloud <pcl::PointXYZI>::Ptr & cloud_ptr, const std_msgs::msg::Header & header);
     void receiveCloud(
-      const pcl::PointCloud < pcl::PointXYZI> ::ConstPtr & input_cloud_ptr,
+      const pcl::PointCloud < pcl::PointXYZI > ::ConstPtr & input_cloud_ptr,
       const rclcpp::Time stamp);
     void receiveImu(const sensor_msgs::msg::Imu imu_msg);
     void publishMapAndPose(
@@ -125,15 +126,11 @@ private:
       const rclcpp::Time stamp
     );
     Eigen::Matrix4f getTransformation(const geometry_msgs::msg::Pose pose);
-    void publishMap(const lidarslam_msgs::msg::MapArray & map_array_msg, const std::string & map_frame_id);
+    void publishMap();
     void updateMap(
       const pcl::PointCloud < pcl::PointXYZI > ::ConstPtr cloud_ptr,
       const Eigen::Matrix4f final_transformation,
-      const geometry_msgs::msg::PoseStamped current_pose_stamped
-    );
-    geometry_msgs::msg::TransformStamped calculateMaptoOdomTransform(
-      const geometry_msgs::msg::TransformStamped &base_to_map_msg,
-      const rclcpp::Time stamp
+      const geometry_msgs::msg::PoseStamped corrent_pose_stamped
     );
 
     bool initial_pose_received_ {false};
@@ -155,6 +152,7 @@ private:
     bool use_odom_ {false};
     bool use_imu_ {false};
     bool debug_flag_ {false};
+    bool publish_pose_with_covariance_ {true};
 
     // map
     Eigen::Vector3d previous_position_;
@@ -177,7 +175,33 @@ private:
     double scan_period_ {0.1};
     LidarUndistortion lidar_undistortion_;
 
+    // topics (parameterizable)
+    std::string input_cloud_topic_ {"input_cloud"};
+    std::string imu_topic_ {"imu"};
+    std::string initial_pose_topic_ {"initial_pose"};
+    std::string pose_topic_ {"current_pose"};
+    std::string pose_with_cov_topic_ {"pcl_pose"};
+    std::string map_topic_ {"map"};
+    std::string map_array_topic_ {"map_array"};
+    std::string path_topic_ {"path"};
+
+    // covariance scaling parameters
+    double cov_scale_trans_ {1.0};
+    double cov_scale_rot_ {1.0};
+    double cov_min_trans_ {1e-4};
+    double cov_min_rot_ {1e-4};
+    // covariance mode and params
+    std::string covariance_mode_ {"Scaled"}; // Scaled | Threshold | Constant
+    double cov_threshold_ {0.5};
+    double cov_low_value_trans_ {1e-2};
+    double cov_low_value_rot_ {1e-2};
+    double cov_const_trans_ {1e-2};
+    double cov_const_rot_ {1e-2};
+
+    // last filtered source points count
+    size_t last_num_filtered_points_ {0};
+
   };
-} // namespace graphslam
+}
 
 #endif  //GS_SM_COMPONENT_H_INCLUDED

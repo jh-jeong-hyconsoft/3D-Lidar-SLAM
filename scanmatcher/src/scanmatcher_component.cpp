@@ -12,7 +12,6 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   listener_(tfbuffer_),
   broadcaster_(this)
 {
-  RCLCPP_INFO(get_logger(), "initialization start");
   double ndt_resolution;
   int ndt_num_threads;
   double gicp_corr_dist_threshold;
@@ -79,6 +78,46 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   get_parameter("use_imu", use_imu_);
   declare_parameter("debug_flag", false);
   get_parameter("debug_flag", debug_flag_);
+  // topic parameters
+  declare_parameter("input_cloud_topic", input_cloud_topic_);
+  get_parameter("input_cloud_topic", input_cloud_topic_);
+  declare_parameter("imu_topic", imu_topic_);
+  get_parameter("imu_topic", imu_topic_);
+  declare_parameter("initial_pose_topic", initial_pose_topic_);
+  get_parameter("initial_pose_topic", initial_pose_topic_);
+  declare_parameter("pose_topic", pose_topic_);
+  get_parameter("pose_topic", pose_topic_);
+  declare_parameter("pose_with_cov_topic", pose_with_cov_topic_);
+  get_parameter("pose_with_cov_topic", pose_with_cov_topic_);
+  declare_parameter("map_topic", map_topic_);
+  get_parameter("map_topic", map_topic_);
+  declare_parameter("map_array_topic", map_array_topic_);
+  get_parameter("map_array_topic", map_array_topic_);
+  declare_parameter("path_topic", path_topic_);
+  get_parameter("path_topic", path_topic_);
+  // covariance publishing control
+  declare_parameter("publish_pose_with_covariance", publish_pose_with_covariance_);
+  get_parameter("publish_pose_with_covariance", publish_pose_with_covariance_);
+  declare_parameter("covariance_mode", covariance_mode_);
+  get_parameter("covariance_mode", covariance_mode_);
+  declare_parameter("cov_scale_trans", cov_scale_trans_);
+  get_parameter("cov_scale_trans", cov_scale_trans_);
+  declare_parameter("cov_scale_rot", cov_scale_rot_);
+  get_parameter("cov_scale_rot", cov_scale_rot_);
+  declare_parameter("cov_min_trans", cov_min_trans_);
+  get_parameter("cov_min_trans", cov_min_trans_);
+  declare_parameter("cov_min_rot", cov_min_rot_);
+  get_parameter("cov_min_rot", cov_min_rot_);
+  declare_parameter("cov_threshold", cov_threshold_);
+  get_parameter("cov_threshold", cov_threshold_);
+  declare_parameter("cov_low_value_trans", cov_low_value_trans_);
+  get_parameter("cov_low_value_trans", cov_low_value_trans_);
+  declare_parameter("cov_low_value_rot", cov_low_value_rot_);
+  get_parameter("cov_low_value_rot", cov_low_value_rot_);
+  declare_parameter("cov_const_trans", cov_const_trans_);
+  get_parameter("cov_const_trans", cov_const_trans_);
+  declare_parameter("cov_const_rot", cov_const_rot_);
+  get_parameter("cov_const_rot", cov_const_rot_);
 
   std::cout << "registration_method:" << registration_method_ << std::endl;
   std::cout << "ndt_resolution[m]:" << ndt_resolution << std::endl;
@@ -98,6 +137,16 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   std::cout << "debug_flag:" << std::boolalpha << debug_flag_ << std::endl;
   std::cout << "map_publish_period[sec]:" << map_publish_period_ << std::endl;
   std::cout << "num_targeted_cloud:" << num_targeted_cloud_ << std::endl;
+  std::cout << "input_cloud_topic:" << input_cloud_topic_ << std::endl;
+  std::cout << "imu_topic:" << imu_topic_ << std::endl;
+  std::cout << "initial_pose_topic:" << initial_pose_topic_ << std::endl;
+  std::cout << "pose_topic:" << pose_topic_ << std::endl;
+  std::cout << "pose_with_cov_topic:" << pose_with_cov_topic_ << std::endl;
+  std::cout << "map_topic:" << map_topic_ << std::endl;
+  std::cout << "map_array_topic:" << map_array_topic_ << std::endl;
+  std::cout << "path_topic:" << path_topic_ << std::endl;
+  std::cout << "publish_pose_with_covariance:" << std::boolalpha << publish_pose_with_covariance_ << std::endl;
+  std::cout << "covariance_mode:" << covariance_mode_ << std::endl;
   std::cout << "------------------" << std::endl;
 
   if (registration_method_ == "NDT") {
@@ -112,15 +161,12 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
 
     registration_ = ndt;
 
-  } else if (registration_method_ == "GICP") {
+  } else {
 	  boost::shared_ptr<pclomp::GeneralizedIterativeClosestPoint<pcl::PointXYZI, pcl::PointXYZI>>
       gicp(new pclomp::GeneralizedIterativeClosestPoint<pcl::PointXYZI, pcl::PointXYZI>());
     gicp->setMaxCorrespondenceDistance(gicp_corr_dist_threshold);
     gicp->setTransformationEpsilon(1e-8);
     registration_ = gicp;
-  } else {
-    RCLCPP_ERROR(get_logger(), "invalid registration method");
-    exit(1);
   }
 
   map_array_msg_.header.frame_id = global_frame_id_;
@@ -133,7 +179,6 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   initializePubSub();
 
   if (set_initial_pose_) {
-    RCLCPP_INFO(get_logger(), "set initial pose");
     auto msg = std::make_shared<geometry_msgs::msg::PoseStamped>();
     msg->header.stamp = now();
     msg->header.frame_id = global_frame_id_;
@@ -144,8 +189,8 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
     msg->pose.orientation.y = initial_pose_qy_;
     msg->pose.orientation.z = initial_pose_qz_;
     msg->pose.orientation.w = initial_pose_qw_;
-    current_pose_stamped_ = *msg;
-    pose_pub_->publish(current_pose_stamped_);
+    corrent_pose_stamped_ = *msg;
+    pose_pub_->publish(corrent_pose_stamped_);
     initial_pose_received_ = true;
 
     path_.poses.push_back(*msg);
@@ -167,64 +212,92 @@ void ScanMatcherComponent::initializePubSub()
       }
       RCLCPP_INFO(get_logger(), "initial_pose is received");
 
-      current_pose_stamped_ = *msg;
-      previous_position_.x() = current_pose_stamped_.pose.position.x;
-      previous_position_.y() = current_pose_stamped_.pose.position.y;
-      previous_position_.z() = current_pose_stamped_.pose.position.z;
+      corrent_pose_stamped_ = *msg;
+      previous_position_.x() = corrent_pose_stamped_.pose.position.x;
+      previous_position_.y() = corrent_pose_stamped_.pose.position.y;
+      previous_position_.z() = corrent_pose_stamped_.pose.position.z;
       initial_pose_received_ = true;
 
-      pose_pub_->publish(current_pose_stamped_);
+      pose_pub_->publish(corrent_pose_stamped_);
     };
 
   auto cloud_callback =
     [this](const typename sensor_msgs::msg::PointCloud2::SharedPtr msg) -> void
     {
-      if (!initial_pose_received_)
-      {
-        RCLCPP_WARN(get_logger(), "initial_pose is not received");
-        return;
-      }
-
-      sensor_msgs::msg::PointCloud2 transformed_msg;
-      try {
-        tf2::TimePoint time_point = tf2::TimePoint(
-          std::chrono::seconds(msg->header.stamp.sec) +
-          std::chrono::nanoseconds(msg->header.stamp.nanosec));
-        const geometry_msgs::msg::TransformStamped transform = tfbuffer_.lookupTransform(
-          robot_frame_id_, msg->header.frame_id, time_point);
-        tf2::doTransform(*msg, transformed_msg, transform); // TODO:slow now(https://github.com/ros/geometry2/pull/432)
-      } catch (tf2::TransformException & e) {
-        RCLCPP_ERROR(this->get_logger(), "%s", e.what());
-        return;
-      }
-
-      pcl::PointCloud<pcl::PointXYZI>::Ptr tmp_ptr(new pcl::PointCloud<pcl::PointXYZI>());
-      pcl::fromROSMsg(transformed_msg, *tmp_ptr);
-
-      if (use_imu_) {
-        double scan_time = msg->header.stamp.sec +
-          msg->header.stamp.nanosec * 1e-9;
-        lidar_undistortion_.adjustDistortion(tmp_ptr, scan_time);
-      }
-
-      if (use_min_max_filter_) {
-        double r;
-        pcl::PointCloud<pcl::PointXYZI>::Ptr tmp_ptr2(new pcl::PointCloud<pcl::PointXYZI>());
-        for (const auto & p : tmp_ptr->points) {
-          r = sqrt(pow(p.x, 2.0) + pow(p.y, 2.0));
-          if (scan_min_range_ < r && r < scan_max_range_) {tmp_ptr2->points.push_back(p);}
+      if (initial_pose_received_) {
+        sensor_msgs::msg::PointCloud2 transformed_msg;
+        try {
+          tf2::TimePoint time_point = tf2::TimePoint(
+            std::chrono::seconds(msg->header.stamp.sec) +
+            std::chrono::nanoseconds(msg->header.stamp.nanosec));
+          const geometry_msgs::msg::TransformStamped transform = tfbuffer_.lookupTransform(
+            robot_frame_id_, msg->header.frame_id, time_point);
+          tf2::doTransform(*msg, transformed_msg, transform); // TODO:slow now(https://github.com/ros/geometry2/pull/432)
+        } catch (tf2::TransformException & e) {
+          RCLCPP_ERROR(this->get_logger(), "%s", e.what());
+          return;
         }
-        tmp_ptr = tmp_ptr2;
-      }
 
-      if (!initial_cloud_received_) {
-        RCLCPP_INFO(get_logger(), "initial_cloud is received");
-        initial_cloud_received_ = true;
-        initializeMap(tmp_ptr, msg->header);
-        last_map_time_ = clock_.now();
-      }
+        pcl::PointCloud<pcl::PointXYZI>::Ptr tmp_ptr(new pcl::PointCloud<pcl::PointXYZI>());
+        pcl::fromROSMsg(transformed_msg, *tmp_ptr);
 
-      if (initial_cloud_received_) {receiveCloud(tmp_ptr, msg->header.stamp);}
+        if (use_imu_) {
+          double scan_time = msg->header.stamp.sec +
+            msg->header.stamp.nanosec * 1e-9;
+          lidar_undistortion_.adjustDistortion(tmp_ptr, scan_time);
+        }
+
+        if (use_min_max_filter_) {
+          double r;
+          pcl::PointCloud<pcl::PointXYZI>::Ptr tmp_ptr2(new pcl::PointCloud<pcl::PointXYZI>());
+          for (const auto & p : tmp_ptr->points) {
+            r = sqrt(pow(p.x, 2.0) + pow(p.y, 2.0));
+            if (scan_min_range_ < r && r < scan_max_range_) {tmp_ptr2->points.push_back(p);}
+          }
+          tmp_ptr = tmp_ptr2;
+        }
+
+
+        if (!initial_cloud_received_) {
+          RCLCPP_INFO(get_logger(), "create a first map");
+          pcl::PointCloud<pcl::PointXYZI>::Ptr cloud_ptr(new pcl::PointCloud<pcl::PointXYZI>());
+          pcl::VoxelGrid<pcl::PointXYZI> voxel_grid;
+          voxel_grid.setLeafSize(vg_size_for_map_, vg_size_for_map_, vg_size_for_map_);
+          voxel_grid.setInputCloud(tmp_ptr);
+          voxel_grid.filter(*cloud_ptr);
+
+          initial_cloud_received_ = true;
+
+          Eigen::Matrix4f sim_trans = getTransformation(corrent_pose_stamped_.pose);
+          pcl::PointCloud<pcl::PointXYZI>::Ptr transformed_cloud_ptr(
+            new pcl::PointCloud<pcl::PointXYZI>());
+          pcl::transformPointCloud(*cloud_ptr, *transformed_cloud_ptr, sim_trans);
+          registration_->setInputTarget(transformed_cloud_ptr);
+
+          // map
+          sensor_msgs::msg::PointCloud2::SharedPtr map_msg_ptr(new sensor_msgs::msg::PointCloud2);
+          pcl::toROSMsg(*transformed_cloud_ptr, *map_msg_ptr);
+
+          // map array
+          sensor_msgs::msg::PointCloud2::SharedPtr cloud_msg_ptr(
+            new sensor_msgs::msg::PointCloud2);
+          pcl::toROSMsg(*cloud_ptr, *cloud_msg_ptr);
+          lidarslam_msgs::msg::SubMap submap;
+          submap.header = msg->header;
+          submap.distance = 0;
+          submap.pose = corrent_pose_stamped_.pose;
+          submap.cloud = *cloud_msg_ptr;
+          map_array_msg_.header = msg->header;
+          map_array_msg_.submaps.push_back(submap);
+
+          map_pub_->publish(submap.cloud);
+
+          last_map_time_ = clock_.now();
+
+        }
+
+        if (initial_cloud_received_) {receiveCloud(tmp_ptr, msg->header.stamp);}
+      }
 
     };
 
@@ -236,61 +309,31 @@ void ScanMatcherComponent::initializePubSub()
 
   initial_pose_sub_ =
     create_subscription<geometry_msgs::msg::PoseStamped>(
-    "initial_pose", rclcpp::QoS(10), initial_pose_callback);
+    initial_pose_topic_, rclcpp::QoS(10), initial_pose_callback);
 
   imu_sub_ =
     create_subscription<sensor_msgs::msg::Imu>(
-    "imu", rclcpp::SensorDataQoS(), imu_callback);
+    imu_topic_, rclcpp::SensorDataQoS(), imu_callback);
 
   input_cloud_sub_ =
     create_subscription<sensor_msgs::msg::PointCloud2>(
-    "input_cloud", rclcpp::SensorDataQoS(), cloud_callback);
+    input_cloud_topic_, rclcpp::SensorDataQoS(), cloud_callback);
 
   // pub
   pose_pub_ = create_publisher<geometry_msgs::msg::PoseStamped>(
-    "current_pose",
+    pose_topic_,
     rclcpp::QoS(10));
-  map_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>("map", rclcpp::QoS(10));
+  if (publish_pose_with_covariance_) {
+    pose_with_cov_pub_ = create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
+      pose_with_cov_topic_, rclcpp::QoS(10));
+  }
+  map_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(map_topic_, rclcpp::QoS(10));
   map_array_pub_ =
     create_publisher<lidarslam_msgs::msg::MapArray>(
-    "map_array", rclcpp::QoS(
+    map_array_topic_, rclcpp::QoS(
       rclcpp::KeepLast(
         1)).reliable());
-  path_pub_ = create_publisher<nav_msgs::msg::Path>("path", rclcpp::QoS(10));
-}
-
-void ScanMatcherComponent::initializeMap(const pcl::PointCloud <pcl::PointXYZI>::Ptr & tmp_ptr, const std_msgs::msg::Header & header)
-{
-  RCLCPP_INFO(get_logger(), "create a first map");
-  pcl::PointCloud<pcl::PointXYZI>::Ptr cloud_ptr(new pcl::PointCloud<pcl::PointXYZI>());
-  pcl::VoxelGrid<pcl::PointXYZI> voxel_grid;
-  voxel_grid.setLeafSize(vg_size_for_map_, vg_size_for_map_, vg_size_for_map_);
-  voxel_grid.setInputCloud(tmp_ptr);
-  voxel_grid.filter(*cloud_ptr);
-
-  Eigen::Matrix4f sim_trans = getTransformation(current_pose_stamped_.pose);
-  pcl::PointCloud<pcl::PointXYZI>::Ptr transformed_cloud_ptr(
-    new pcl::PointCloud<pcl::PointXYZI>());
-  pcl::transformPointCloud(*cloud_ptr, *transformed_cloud_ptr, sim_trans);
-  registration_->setInputTarget(transformed_cloud_ptr);
-
-  // map
-  sensor_msgs::msg::PointCloud2::SharedPtr map_msg_ptr(new sensor_msgs::msg::PointCloud2);
-  pcl::toROSMsg(*transformed_cloud_ptr, *map_msg_ptr);
-
-  // map array
-  sensor_msgs::msg::PointCloud2::SharedPtr cloud_msg_ptr(
-    new sensor_msgs::msg::PointCloud2);
-  pcl::toROSMsg(*cloud_ptr, *cloud_msg_ptr);
-  lidarslam_msgs::msg::SubMap submap;
-  submap.header = header;
-  submap.distance = 0;
-  submap.pose = current_pose_stamped_.pose;
-  submap.cloud = *cloud_msg_ptr;
-  map_array_msg_.header = header;
-  map_array_msg_.submaps.push_back(submap);
-
-  map_pub_->publish(submap.cloud);
+  path_pub_ = create_publisher<nav_msgs::msg::Path>(path_topic_, rclcpp::QoS(10));
 }
 
 void ScanMatcherComponent::receiveCloud(
@@ -328,7 +371,7 @@ void ScanMatcherComponent::receiveCloud(
   voxel_grid.filter(*filtered_cloud_ptr);
   registration_->setInputSource(filtered_cloud_ptr);
 
-  Eigen::Matrix4f sim_trans = getTransformation(current_pose_stamped_.pose);
+  Eigen::Matrix4f sim_trans = getTransformation(corrent_pose_stamped_.pose);
 
   if (use_odom_) {
     geometry_msgs::msg::TransformStamped odom_trans;
@@ -351,6 +394,7 @@ void ScanMatcherComponent::receiveCloud(
   rclcpp::Clock system_clock;
   rclcpp::Time time_align_start = system_clock.now();
   registration_->align(*output_cloud, sim_trans);
+  last_num_filtered_points_ = output_cloud->size();
   rclcpp::Time time_align_end = system_clock.now();
 
   Eigen::Matrix4f final_transformation = registration_->getFinalTransformation();
@@ -361,7 +405,7 @@ void ScanMatcherComponent::receiveCloud(
 
   tf2::Quaternion quat_tf;
   double roll, pitch, yaw;
-  tf2::fromMsg(current_pose_stamped_.pose.orientation, quat_tf);
+  tf2::fromMsg(corrent_pose_stamped_.pose.orientation, quat_tf);
   tf2::Matrix3x3(quat_tf).getRPY(roll, pitch, yaw);
 
   std::cout << "---------------------------------------------------------" << std::endl;
@@ -398,45 +442,76 @@ void ScanMatcherComponent::publishMapAndPose(
   geometry_msgs::msg::Quaternion quat_msg = tf2::toMsg(quat_eig);
 
   if(publish_tf_){
-    geometry_msgs::msg::TransformStamped base_to_map_msg;
-    base_to_map_msg.header.stamp = stamp;
-    base_to_map_msg.header.frame_id = global_frame_id_;
-    base_to_map_msg.child_frame_id = robot_frame_id_;
-    base_to_map_msg.transform.translation.x = position.x();
-    base_to_map_msg.transform.translation.y = position.y();
-    base_to_map_msg.transform.translation.z = position.z();
-    base_to_map_msg.transform.rotation = quat_msg;
-
-    if(use_odom_){
-        geometry_msgs::msg::TransformStamped odom_to_map_msg;
-        odom_to_map_msg = calculateMaptoOdomTransform(base_to_map_msg, stamp);
-        broadcaster_.sendTransform(odom_to_map_msg);
-    }
-    else{
-      broadcaster_.sendTransform(base_to_map_msg);
-    }
+    geometry_msgs::msg::TransformStamped transform_stamped;
+    transform_stamped.header.stamp = stamp;
+    transform_stamped.header.frame_id = global_frame_id_;
+    transform_stamped.child_frame_id = robot_frame_id_;
+    transform_stamped.transform.translation.x = position.x();
+    transform_stamped.transform.translation.y = position.y();
+    transform_stamped.transform.translation.z = position.z();
+    transform_stamped.transform.rotation = quat_msg;
+    broadcaster_.sendTransform(transform_stamped);
   }
 
-  current_pose_stamped_.header.stamp = stamp;
-  current_pose_stamped_.pose.position.x = position.x();
-  current_pose_stamped_.pose.position.y = position.y();
-  current_pose_stamped_.pose.position.z = position.z();
-  current_pose_stamped_.pose.orientation = quat_msg;
-  pose_pub_->publish(current_pose_stamped_);
+  corrent_pose_stamped_.header.stamp = stamp;
+  corrent_pose_stamped_.pose.position.x = position.x();
+  corrent_pose_stamped_.pose.position.y = position.y();
+  corrent_pose_stamped_.pose.position.z = position.z();
+  corrent_pose_stamped_.pose.orientation = quat_msg;
+  pose_pub_->publish(corrent_pose_stamped_);
 
-  path_.poses.push_back(current_pose_stamped_);
+  if (publish_pose_with_covariance_ && pose_with_cov_pub_) {
+    geometry_msgs::msg::PoseWithCovarianceStamped pwc;
+    pwc.header.stamp = stamp;
+    pwc.header.frame_id = global_frame_id_;
+    pwc.pose.pose = corrent_pose_stamped_.pose;
+
+    // Derive covariance from registration quality
+    double fitness = 1.0;
+    try { fitness = registration_->getFitnessScore(); } catch (...) {}
+    const double n_pts = static_cast<double>(std::max<size_t>(last_num_filtered_points_, 1));
+
+    double trans_var = cov_const_trans_;
+    double rot_var = cov_const_rot_;
+    if (covariance_mode_ == "Scaled") {
+      trans_var = std::max(cov_min_trans_, cov_scale_trans_ * fitness / n_pts);
+      rot_var = std::max(cov_min_rot_, cov_scale_rot_ * fitness / n_pts);
+    } else if (covariance_mode_ == "Threshold") {
+      if (fitness < cov_threshold_) {
+        trans_var = cov_low_value_trans_;
+        rot_var = cov_low_value_rot_;
+      } else {
+        trans_var = std::max(cov_min_trans_, cov_scale_trans_ * fitness);
+        rot_var = std::max(cov_min_rot_, cov_scale_rot_ * fitness);
+      }
+    } else { // Constant
+      // keep cov_const_trans_/cov_const_rot_
+    }
+
+    for (int i = 0; i < 36; ++i) {pwc.pose.covariance[i] = 0.0;}
+    pwc.pose.covariance[0] = trans_var;
+    pwc.pose.covariance[7] = trans_var;
+    pwc.pose.covariance[14] = trans_var;
+    pwc.pose.covariance[21] = rot_var;
+    pwc.pose.covariance[28] = rot_var;
+    pwc.pose.covariance[35] = rot_var;
+
+    pose_with_cov_pub_->publish(pwc);
+  }
+
+  path_.poses.push_back(corrent_pose_stamped_);
   path_pub_->publish(path_);
 
   trans_ = (position - previous_position_).norm();
   if (trans_ >= trans_for_mapupdate_ && !mapping_flag_) {
-    geometry_msgs::msg::PoseStamped current_pose_stamped;
-    current_pose_stamped = current_pose_stamped_;
+    geometry_msgs::msg::PoseStamped corrent_pose_stamped;
+    corrent_pose_stamped = corrent_pose_stamped_;
     previous_position_ = position;
     mapping_task_ =
       std::packaged_task<void()>(
       std::bind(
         &ScanMatcherComponent::updateMap, this, cloud_ptr,
-        final_transformation, current_pose_stamped));
+        final_transformation, corrent_pose_stamped));
     mapping_future_ = mapping_task_.get_future();
     mapping_thread_ = std::thread(std::move(std::ref(mapping_task_)));
     mapping_flag_ = true;
@@ -446,7 +521,7 @@ void ScanMatcherComponent::publishMapAndPose(
 void ScanMatcherComponent::updateMap(
   const pcl::PointCloud<pcl::PointXYZI>::ConstPtr cloud_ptr,
   const Eigen::Matrix4f final_transformation,
-  const geometry_msgs::msg::PoseStamped current_pose_stamped)
+  const geometry_msgs::msg::PoseStamped corrent_pose_stamped)
 {
   pcl::PointCloud<pcl::PointXYZI>::Ptr filtered_cloud_ptr(new pcl::PointCloud<pcl::PointXYZI>());
   pcl::VoxelGrid<pcl::PointXYZI> voxel_grid;
@@ -478,13 +553,13 @@ void ScanMatcherComponent::updateMap(
 
   lidarslam_msgs::msg::SubMap submap;
   submap.header.frame_id = global_frame_id_;
-  submap.header.stamp = current_pose_stamped.header.stamp;
+  submap.header.stamp = corrent_pose_stamped.header.stamp;
   latest_distance_ += trans_;
   submap.distance = latest_distance_;
-  submap.pose = current_pose_stamped.pose;
+  submap.pose = corrent_pose_stamped.pose;
   submap.cloud = *cloud_msg_ptr;
   submap.cloud.header.frame_id = global_frame_id_;
-  map_array_msg_.header.stamp = current_pose_stamped.header.stamp;
+  map_array_msg_.header.stamp = corrent_pose_stamped.header.stamp;
   map_array_msg_.submaps.push_back(submap);
   map_array_pub_->publish(map_array_msg_);
 
@@ -493,7 +568,7 @@ void ScanMatcherComponent::updateMap(
   rclcpp::Time map_time = clock_.now();
   double dt = map_time.seconds() - last_map_time_.seconds();
   if (dt > map_publish_period_) {
-    publishMap(map_array_msg_, global_frame_id_);
+    publishMap();
     last_map_time_ = map_time;
   }
 }
@@ -534,15 +609,17 @@ void ScanMatcherComponent::receiveImu(const sensor_msgs::msg::Imu msg)
 
 }
 
-void ScanMatcherComponent::publishMap(const lidarslam_msgs::msg::MapArray & map_array_msg , const std::string & map_frame_id)
+void ScanMatcherComponent::publishMap()
 {
+  RCLCPP_INFO(get_logger(), "publish a map");
+
   pcl::PointCloud<pcl::PointXYZI>::Ptr map_ptr(new pcl::PointCloud<pcl::PointXYZI>);
-  for (auto & submap : map_array_msg.submaps) {
+  for (auto & submap : map_array_msg_.submaps) {
     pcl::PointCloud<pcl::PointXYZI>::Ptr submap_cloud_ptr(new pcl::PointCloud<pcl::PointXYZI>);
     pcl::PointCloud<pcl::PointXYZI>::Ptr transformed_submap_cloud_ptr(
         new pcl::PointCloud<pcl::PointXYZI>);
     pcl::fromROSMsg(submap.cloud, *submap_cloud_ptr);
-
+    
     Eigen::Affine3d affine;
     tf2::fromMsg(submap.pose, affine);
     pcl::transformPointCloud(
@@ -551,44 +628,15 @@ void ScanMatcherComponent::publishMap(const lidarslam_msgs::msg::MapArray & map_
 
     *map_ptr += *transformed_submap_cloud_ptr;
   }
-  RCLCPP_INFO(get_logger(), "publish a map, number of points in the map : %ld", map_ptr->size());
+  std::cout << "number of map　points: " << map_ptr->size() << std::endl;
 
   sensor_msgs::msg::PointCloud2::SharedPtr map_msg_ptr(new sensor_msgs::msg::PointCloud2);
   pcl::toROSMsg(*map_ptr, *map_msg_ptr);
-  map_msg_ptr->header.frame_id = map_frame_id;
+  map_msg_ptr->header.frame_id = global_frame_id_;
   map_pub_->publish(*map_msg_ptr);
 }
 
-geometry_msgs::msg::TransformStamped ScanMatcherComponent::calculateMaptoOdomTransform(
-  const geometry_msgs::msg::TransformStamped &base_to_map_msg,
-  const rclcpp::Time stamp
-)
-{
-  geometry_msgs::msg::TransformStamped odom_to_map_msg;
-  try {
-    geometry_msgs::msg::PoseStamped odom_to_map;
-    geometry_msgs::msg::PoseStamped base_to_map;
-
-    tf2::Transform odom_to_map_tf;
-    tf2::Transform base_to_map_msg_tf;
-    base_to_map.header.frame_id = robot_frame_id_;
-
-    tf2::fromMsg(base_to_map_msg.transform, base_to_map_msg_tf);
-    tf2::toMsg(base_to_map_msg_tf.inverse(), base_to_map.pose);
-    tfbuffer_.transform(base_to_map, odom_to_map, odom_frame_id_);
-    tf2::impl::Converter<true, false>::convert(odom_to_map.pose, odom_to_map_tf);
-    tf2::impl::Converter<false, true>::convert(odom_to_map_tf.inverse(), odom_to_map_msg.transform);
-
-    odom_to_map_msg.header.stamp = stamp;
-    odom_to_map_msg.header.frame_id = global_frame_id_ ;
-    odom_to_map_msg.child_frame_id = odom_frame_id_;
-  } catch (tf2::TransformException & e) {
-    RCLCPP_ERROR(get_logger(), "Transform from base_link to odom failed: %s", e.what());
-  }
-  return odom_to_map_msg;
 }
-
-} // namespace graphslam
 
 #include <rclcpp_components/register_node_macro.hpp>
 RCLCPP_COMPONENTS_REGISTER_NODE(graphslam::ScanMatcherComponent)
