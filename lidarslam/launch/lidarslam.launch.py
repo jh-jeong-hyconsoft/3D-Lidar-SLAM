@@ -24,8 +24,10 @@ def generate_launch_description():
     mapping = launch_ros.actions.Node(
         package='scanmatcher',
         executable='scanmatcher_node',
-        parameters=[main_param_dir],
-        remappings=[('/input_cloud','/velodyne_points')],
+        parameters=[
+            main_param_dir,
+            { 'input_cloud_topic': '/velodyne_points' }
+        ],
         output='screen'
         )
 
