@@ -1,2 +1,78 @@
 # lastmile_robot_navigation
-lastmile_robot_navigation repository
+
+navigation repository
+
+## localization
+- **slam**
+- **robot_localization**: 추후 작성 예정
+
+---
+
+## slam
+
+### 1) 기존 오픈소스 대비 변경 사항
+원본: [lidarslam_ros2](https://github.com/rsasaki0109/lidarslam_ros2)
+
+- 입력 토픽을 Ouster에 맞춤
+  - `input_cloud_topic`: `/ouster/segmented_points`
+  - `imu_topic`: `/ouster/imu`
+- 정합 안정화 기능 추가 및 파라미터 연동
+  - 2D 모드(모바일 로봇 평면 가정) 적용 옵션
+  - 수렴 여부 확인, 피트니스 스코어 검증(임계값 기반)
+  - 정지 상태 감지(미세 이동/회전 시 드리프트 억제)
+- NDT/voxel/루프 검출 등 매개변수 전반 튜닝
+  - 예: `ndt_resolution`, `vg_size_for_input`, `vg_size_for_map`, `map_publish_period`, `num_targeted_cloud` 등
+- 런치 구성 정리
+  - 스캔매처는 파라미터로 입력 토픽을 지정(리맵 최소화)
+  - `tf` 노드는 비활성화(`#tf,`)
+- 코드 정리
+  - 오탈자 수정: `corrent_pose_stamped_` → `current_pose_stamped_`
+
+참고 커밋
+- launch(lidarslam): remap 제거/파라미터 기반 입력, TF 임시 비활성화
+- params(lidarslam): Ouster 토픽 전환 + NDT/그리드/루프 파라미터 튜닝 + 검증/2D/정지감지 파라미터 추가
+- scanmatcher: 2D 투영/수렴·피트니스 검증/정지 감지, 파라미터·디버그 연동, 오탈자 수정
+
+### 2) 빌드 방법
+사전 준비: ROS 2 (Iron/Jazzy 권장), `rosdep` 사용 가능 환경
+
+```bash
+# 작업공간 예시
+export WS=~/lastmile_navigation_ws
+
+# 의존성 설치(필요 시 sudo)
+cd "$WS"
+rosdep install --from-paths src --ignore-src -r -y
+
+# 서브모듈(필요 시)
+cd "$WS"/src/lastmile_robot_navigation/slam/lidarslam_ros2
+git submodule update --init --recursive
+
+# 빌드(Release 권장)
+cd "$WS"
+colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
+source install/setup.bash
+```
+
+### 3) 실행 방법(예: Ouster 기반 매핑)
+```bash
+# 기본 파라미터로 실행
+ros2 launch lidarslam lidarslam.launch.py
+
+# 또는 명시적으로 파라미터 경로 지정
+ros2 launch lidarslam lidarslam.launch.py \
+  main_param_dir:=$(ros2 pkg prefix lidarslam)/share/lidarslam/param/lidarslam.yaml
+```
+
+- 필요한 토픽
+  - `/ouster/segmented_points` (sensor_msgs/PointCloud2)
+  - `/ouster/imu` (sensor_msgs/Imu, 선택)
+  - `/initial_pose` (geometry_msgs/PoseStamped, 선택)
+- 출력 토픽
+  - `/current_pose`, `/map`, `/path` 등
+- 맵 저장
+  ```bash
+  ros2 service call /map_save std_srvs/Empty
+  ```
+
+자세한 입출력/파라미터 설명은 원본 README(`slam/lidarslam_ros2/README.md`)를 참고하세요.
