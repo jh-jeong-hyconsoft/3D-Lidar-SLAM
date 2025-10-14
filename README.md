@@ -4,7 +4,7 @@ navigation repository
 
 ## localization
 - **slam**
-- **robot_localization**: 추후 작성 예정
+- **robot_localization**
 
 ---
 
@@ -76,3 +76,38 @@ ros2 launch lidarslam lidarslam.launch.py \
   ```
 
 자세한 입출력/파라미터 설명은 원본 README(`slam/lidarslam_ros2/README.md`)를 참고하세요.
+
+## robot_localization
+
+- 설정 파일(ekf.yaml): [Google Drive](https://drive.google.com/file/d/1IlP8Qc8SFSPfNyzJQhCEv3pWhdZxkImy/view?usp=drive_link)
+
+### 1) ROS 2 Humble에서 robot_localization 설치
+```bash
+# ROS 2 Humble 환경 활성화(필요 시)
+source /opt/ros/humble/setup.bash
+
+# 패키지 설치(Ubuntu apt)
+sudo apt update && sudo apt install -y ros-humble-robot-localization
+```
+
+### 2) 제공된 ekf.yaml로 실행
+```bash
+# 작업공간 경로 예시
+export WS=~/lastmile_navigation_ws
+
+# ekf.yaml 저장 위치(예시)
+mkdir -p "$WS"/src/lastmile_robot_navigation/localization
+wget -O "$WS"/src/lastmile_robot_navigation/localization/ekf.yaml \
+  "https://drive.google.com/uc?export=download&id=1IlP8Qc8SFSPfNyzJQhCEv3pWhdZxkImy"
+
+# 워크스페이스 환경 활성화(이미 빌드된 상태 가정)
+source "$WS"/install/setup.bash || source /opt/ros/humble/setup.bash
+
+# EKF 노드 실행(ekf.yaml 사용)
+ros2 run robot_localization ekf_node --ros-args \
+  --params-file "$WS"/src/lastmile_robot_navigation/localization/ekf.yaml
+```
+
+- 참고
+  - `ekf.yaml`의 `map_frame`/`odom_frame`/`base_link_frame` 및 센서 토픽(예: IMU, Odom)은 실제 시스템 명세와 일치해야 합니다.
+  - 기본 출력: `/odometry/filtered`, TF(`/odom`→`base_link` 등). 확인 예시: `ros2 topic echo /odometry/filtered --once`
