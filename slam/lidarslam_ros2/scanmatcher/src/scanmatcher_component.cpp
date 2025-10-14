@@ -118,6 +118,22 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   get_parameter("cov_const_trans", cov_const_trans_);
   declare_parameter("cov_const_rot", cov_const_rot_);
   get_parameter("cov_const_rot", cov_const_rot_);
+  // 2D mode and validation parameters
+  declare_parameter("enable_2d_mode", enable_2d_mode_);
+  get_parameter("enable_2d_mode", enable_2d_mode_);
+  declare_parameter("enable_fitness_score_validation", enable_fitness_score_validation_);
+  get_parameter("enable_fitness_score_validation", enable_fitness_score_validation_);
+  declare_parameter("fitness_score_threshold", fitness_score_threshold_);
+  get_parameter("fitness_score_threshold", fitness_score_threshold_);
+  declare_parameter("enable_convergence_check", enable_convergence_check_);
+  get_parameter("enable_convergence_check", enable_convergence_check_);
+  // Stationary detection parameters
+  declare_parameter("enable_stationary_check", enable_stationary_check_);
+  get_parameter("enable_stationary_check", enable_stationary_check_);
+  declare_parameter("stationary_trans_threshold", stationary_trans_threshold_);
+  get_parameter("stationary_trans_threshold", stationary_trans_threshold_);
+  declare_parameter("stationary_rot_threshold", stationary_rot_threshold_);
+  get_parameter("stationary_rot_threshold", stationary_rot_threshold_);
 
   std::cout << "registration_method:" << registration_method_ << std::endl;
   std::cout << "ndt_resolution[m]:" << ndt_resolution << std::endl;
@@ -147,6 +163,13 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   std::cout << "path_topic:" << path_topic_ << std::endl;
   std::cout << "publish_pose_with_covariance:" << std::boolalpha << publish_pose_with_covariance_ << std::endl;
   std::cout << "covariance_mode:" << covariance_mode_ << std::endl;
+  std::cout << "enable_2d_mode:" << std::boolalpha << enable_2d_mode_ << std::endl;
+  std::cout << "enable_fitness_score_validation:" << std::boolalpha << enable_fitness_score_validation_ << std::endl;
+  std::cout << "fitness_score_threshold:" << fitness_score_threshold_ << std::endl;
+  std::cout << "enable_convergence_check:" << std::boolalpha << enable_convergence_check_ << std::endl;
+  std::cout << "enable_stationary_check:" << std::boolalpha << enable_stationary_check_ << std::endl;
+  std::cout << "stationary_trans_threshold[m]:" << stationary_trans_threshold_ << std::endl;
+  std::cout << "stationary_rot_threshold[rad]:" << stationary_rot_threshold_ << std::endl;
   std::cout << "------------------" << std::endl;
 
   if (registration_method_ == "NDT") {
@@ -189,8 +212,8 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
     msg->pose.orientation.y = initial_pose_qy_;
     msg->pose.orientation.z = initial_pose_qz_;
     msg->pose.orientation.w = initial_pose_qw_;
-    corrent_pose_stamped_ = *msg;
-    pose_pub_->publish(corrent_pose_stamped_);
+    current_pose_stamped_ = *msg;
+    pose_pub_->publish(current_pose_stamped_);
     initial_pose_received_ = true;
 
     path_.poses.push_back(*msg);
@@ -212,13 +235,13 @@ void ScanMatcherComponent::initializePubSub()
       }
       RCLCPP_INFO(get_logger(), "initial_pose is received");
 
-      corrent_pose_stamped_ = *msg;
-      previous_position_.x() = corrent_pose_stamped_.pose.position.x;
-      previous_position_.y() = corrent_pose_stamped_.pose.position.y;
-      previous_position_.z() = corrent_pose_stamped_.pose.position.z;
+      current_pose_stamped_ = *msg;
+      previous_position_.x() = current_pose_stamped_.pose.position.x;
+      previous_position_.y() = current_pose_stamped_.pose.position.y;
+      previous_position_.z() = current_pose_stamped_.pose.position.z;
       initial_pose_received_ = true;
 
-      pose_pub_->publish(corrent_pose_stamped_);
+      pose_pub_->publish(current_pose_stamped_);
     };
 
   auto cloud_callback =
@@ -268,7 +291,7 @@ void ScanMatcherComponent::initializePubSub()
 
           initial_cloud_received_ = true;
 
-          Eigen::Matrix4f sim_trans = getTransformation(corrent_pose_stamped_.pose);
+          Eigen::Matrix4f sim_trans = getTransformation(current_pose_stamped_.pose);
           pcl::PointCloud<pcl::PointXYZI>::Ptr transformed_cloud_ptr(
             new pcl::PointCloud<pcl::PointXYZI>());
           pcl::transformPointCloud(*cloud_ptr, *transformed_cloud_ptr, sim_trans);
@@ -285,7 +308,7 @@ void ScanMatcherComponent::initializePubSub()
           lidarslam_msgs::msg::SubMap submap;
           submap.header = msg->header;
           submap.distance = 0;
-          submap.pose = corrent_pose_stamped_.pose;
+          submap.pose = current_pose_stamped_.pose;
           submap.cloud = *cloud_msg_ptr;
           map_array_msg_.header = msg->header;
           map_array_msg_.submaps.push_back(submap);
@@ -371,7 +394,7 @@ void ScanMatcherComponent::receiveCloud(
   voxel_grid.filter(*filtered_cloud_ptr);
   registration_->setInputSource(filtered_cloud_ptr);
 
-  Eigen::Matrix4f sim_trans = getTransformation(corrent_pose_stamped_.pose);
+  Eigen::Matrix4f sim_trans = getTransformation(current_pose_stamped_.pose);
 
   if (use_odom_) {
     geometry_msgs::msg::TransformStamped odom_trans;
@@ -399,13 +422,52 @@ void ScanMatcherComponent::receiveCloud(
 
   Eigen::Matrix4f final_transformation = registration_->getFinalTransformation();
 
+  // Validation: Check convergence
+  if (enable_convergence_check_ && !registration_->hasConverged()) {
+    RCLCPP_WARN(get_logger(), "Registration did not converge! Using previous pose.");
+    return;
+  }
+
+  // Validation: Check fitness score
+  double fitness_score = registration_->getFitnessScore();
+  if (enable_fitness_score_validation_ && fitness_score > fitness_score_threshold_) {
+    RCLCPP_WARN(get_logger(), "Fitness score %.4f exceeds threshold %.4f! Using previous pose.", 
+                fitness_score, fitness_score_threshold_);
+    return;
+  }
+
+  // Apply 2D constraint if enabled (for mobile robots)
+  if (enable_2d_mode_) {
+    final_transformation = projectTo2D(final_transformation);
+  }
+
+  // Check if robot is stationary (to prevent drift when not moving)
+  bool is_stationary = false;
+  if (enable_stationary_check_ && has_previous_transformation_) {
+    is_stationary = isStationary(final_transformation, previous_final_transformation_);
+    if (is_stationary) {
+      if (debug_flag_) {
+        std::cout << "Robot is stationary, using previous pose to prevent drift." << std::endl;
+      }
+      // Use previous transformation instead of new one to prevent drift
+      final_transformation = previous_final_transformation_;
+    }
+  }
+
+  // Store current transformation for next stationary check
+  // (update even when stationary to prevent accumulation)
+  if (!is_stationary) {
+    previous_final_transformation_ = final_transformation;
+  }
+  has_previous_transformation_ = true;
+
   publishMapAndPose(cloud_ptr, final_transformation, stamp);
 
   if (!debug_flag_) {return;}
 
   tf2::Quaternion quat_tf;
   double roll, pitch, yaw;
-  tf2::fromMsg(corrent_pose_stamped_.pose.orientation, quat_tf);
+  tf2::fromMsg(current_pose_stamped_.pose.orientation, quat_tf);
   tf2::Matrix3x3(quat_tf).getRPY(roll, pitch, yaw);
 
   std::cout << "---------------------------------------------------------" << std::endl;
@@ -453,18 +515,18 @@ void ScanMatcherComponent::publishMapAndPose(
     broadcaster_.sendTransform(transform_stamped);
   }
 
-  corrent_pose_stamped_.header.stamp = stamp;
-  corrent_pose_stamped_.pose.position.x = position.x();
-  corrent_pose_stamped_.pose.position.y = position.y();
-  corrent_pose_stamped_.pose.position.z = position.z();
-  corrent_pose_stamped_.pose.orientation = quat_msg;
-  pose_pub_->publish(corrent_pose_stamped_);
+  current_pose_stamped_.header.stamp = stamp;
+  current_pose_stamped_.pose.position.x = position.x();
+  current_pose_stamped_.pose.position.y = position.y();
+  current_pose_stamped_.pose.position.z = position.z();
+  current_pose_stamped_.pose.orientation = quat_msg;
+  pose_pub_->publish(current_pose_stamped_);
 
   if (publish_pose_with_covariance_ && pose_with_cov_pub_) {
     geometry_msgs::msg::PoseWithCovarianceStamped pwc;
     pwc.header.stamp = stamp;
     pwc.header.frame_id = global_frame_id_;
-    pwc.pose.pose = corrent_pose_stamped_.pose;
+    pwc.pose.pose = current_pose_stamped_.pose;
 
     // Derive covariance from registration quality
     double fitness = 1.0;
@@ -499,13 +561,13 @@ void ScanMatcherComponent::publishMapAndPose(
     pose_with_cov_pub_->publish(pwc);
   }
 
-  path_.poses.push_back(corrent_pose_stamped_);
+  path_.poses.push_back(current_pose_stamped_);
   path_pub_->publish(path_);
 
   trans_ = (position - previous_position_).norm();
   if (trans_ >= trans_for_mapupdate_ && !mapping_flag_) {
     geometry_msgs::msg::PoseStamped corrent_pose_stamped;
-    corrent_pose_stamped = corrent_pose_stamped_;
+    corrent_pose_stamped = current_pose_stamped_;
     previous_position_ = position;
     mapping_task_ =
       std::packaged_task<void()>(
@@ -607,6 +669,59 @@ void ScanMatcherComponent::receiveImu(const sensor_msgs::msg::Imu msg)
 
   lidar_undistortion_.getImu(angular_velo, acc, quat, imu_time);
 
+}
+
+Eigen::Matrix4f ScanMatcherComponent::projectTo2D(const Eigen::Matrix4f& pose_3d)
+{
+  // Extract translation
+  Eigen::Vector3f translation = pose_3d.block<3, 1>(0, 3);
+  
+  // Extract rotation matrix and convert to yaw angle
+  Eigen::Matrix3f rotation = pose_3d.block<3, 3>(0, 0);
+  
+  // Get yaw from rotation matrix (Z-axis rotation)
+  float yaw = std::atan2(rotation(1, 0), rotation(0, 0));
+  
+  // Create 2D transformation (only yaw rotation, FIXED Z for mobile robot)
+  Eigen::Matrix4f pose_2d = Eigen::Matrix4f::Identity();
+  pose_2d(0, 0) = std::cos(yaw);
+  pose_2d(0, 1) = -std::sin(yaw);
+  pose_2d(1, 0) = std::sin(yaw);
+  pose_2d(1, 1) = std::cos(yaw);
+  pose_2d(0, 3) = translation.x();
+  pose_2d(1, 3) = translation.y();
+  pose_2d(2, 3) = static_cast<float>(initial_pose_z_);  // FIX Z to initial value (mobile robot on flat ground)
+  
+  return pose_2d;
+}
+
+bool ScanMatcherComponent::isStationary(const Eigen::Matrix4f& current_trans, 
+                                        const Eigen::Matrix4f& previous_trans)
+{
+  // Calculate translation difference
+  Eigen::Vector3f current_position = current_trans.block<3, 1>(0, 3);
+  Eigen::Vector3f previous_position = previous_trans.block<3, 1>(0, 3);
+  double trans_diff = (current_position - previous_position).norm();
+  
+  // Calculate rotation difference
+  Eigen::Matrix3f current_rotation = current_trans.block<3, 3>(0, 0);
+  Eigen::Matrix3f previous_rotation = previous_trans.block<3, 3>(0, 0);
+  Eigen::Matrix3f rotation_diff = current_rotation * previous_rotation.transpose();
+  
+  // Extract angle from rotation difference
+  float angle_diff = std::acos(std::min(1.0f, std::max(-1.0f, 
+                               (rotation_diff.trace() - 1.0f) / 2.0f)));
+  
+  // Check if both translation and rotation changes are below thresholds
+  bool is_stationary = (trans_diff < stationary_trans_threshold_) && 
+                       (std::abs(angle_diff) < stationary_rot_threshold_);
+  
+  if (debug_flag_ && is_stationary) {
+    std::cout << "Stationary detected - trans_diff: " << trans_diff 
+              << "m, angle_diff: " << angle_diff * 180.0 / M_PI << " deg" << std::endl;
+  }
+  
+  return is_stationary;
 }
 
 void ScanMatcherComponent::publishMap()

@@ -106,7 +106,7 @@ private:
     std::packaged_task < void() > mapping_task_;
     std::future < void > mapping_future_;
 
-    geometry_msgs::msg::PoseStamped corrent_pose_stamped_;
+    geometry_msgs::msg::PoseStamped current_pose_stamped_;
     lidarslam_msgs::msg::MapArray map_array_msg_;
     nav_msgs::msg::Path path_;
     rclcpp::Publisher < geometry_msgs::msg::PoseStamped > ::SharedPtr pose_pub_;
@@ -200,6 +200,27 @@ private:
 
     // last filtered source points count
     size_t last_num_filtered_points_ {0};
+
+    // 2D constraint and validation parameters
+    bool enable_2d_mode_ {false};
+    bool enable_fitness_score_validation_ {true};
+    double fitness_score_threshold_ {2.0};
+    bool enable_convergence_check_ {true};
+    
+    // Stationary detection parameters
+    bool enable_stationary_check_ {true};
+    double stationary_trans_threshold_ {0.05};  // 5cm
+    double stationary_rot_threshold_ {0.05};    // ~3 degrees
+    
+    // Previous pose for stationary detection
+    Eigen::Matrix4f previous_final_transformation_ {Eigen::Matrix4f::Identity()};
+    bool has_previous_transformation_ {false};
+
+    // Helper function for 2D pose projection
+    Eigen::Matrix4f projectTo2D(const Eigen::Matrix4f& pose_3d);
+    
+    // Helper function to check if robot is stationary
+    bool isStationary(const Eigen::Matrix4f& current_trans, const Eigen::Matrix4f& previous_trans);
 
   };
 }
