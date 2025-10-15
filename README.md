@@ -34,22 +34,19 @@ navigation repository
 - scanmatcher: 2D 투영/수렴·피트니스 검증/정지 감지, 파라미터·디버그 연동, 오탈자 수정
 
 ### 2) 빌드 방법
-사전 준비: ROS 2 (Iron/Jazzy 권장), `rosdep` 사용 가능 환경
+사전 준비: ROS 2 (humble), `rosdep` 사용 가능 환경
 
 ```bash
-# 작업공간 예시
-export WS=~/lastmile_navigation_ws
+# git clone
+mkdri -p ~/nav_ws/src && cd ~/nav_ws/src
+git clone --recursive https://github.com/Hyconsoft-RND-Center/lastmile_robot_navigation.git
 
-# 의존성 설치(필요 시 sudo)
-cd "$WS"
+# 의존성 설치
+cd ..
 rosdep install --from-paths src --ignore-src -r -y
 
-# 서브모듈(필요 시)
-cd "$WS"/src/lastmile_robot_navigation/slam/lidarslam_ros2
-git submodule update --init --recursive
-
-# 빌드(Release 권장)
-cd "$WS"
+# 빌드
+cd ~/nav_ws
 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ```
