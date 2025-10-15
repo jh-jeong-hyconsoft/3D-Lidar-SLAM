@@ -42,6 +42,8 @@ mkdri -p ~/nav_ws/src && cd ~/nav_ws/src
 git clone --recursive https://github.com/Hyconsoft-RND-Center/lastmile_robot_navigation.git
 
 # 의존성 설치
+# ndt_omp_ros2 clone
+git clone https://github.com/rsasaki0109/ndt_omp_ros2.git
 cd ..
 rosdep install --from-paths src --ignore-src -r -y
 
