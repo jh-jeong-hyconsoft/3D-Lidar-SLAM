@@ -25,8 +25,7 @@ def generate_launch_description():
         package='scanmatcher',
         executable='scanmatcher_node',
         parameters=[
-            main_param_dir,
-            { 'input_cloud_topic': '/ouster/segmented_points' }
+            main_param_dir
         ],
         output='screen'
         )
