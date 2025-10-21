@@ -59,10 +59,10 @@ scan_matcher:
     stationary_trans_threshold: 0.03  # 3cm - tighter for better accuracy
     stationary_rot_threshold: 0.03    # ~1.7 degrees - tighter threshold
     # Prior map support (experimental)
-    use_prior_map: false
-    initial_map_pcd_path: ""
-    modified_map_array_topic: "modified_map_array"
     max_submaps_to_keep: 50
+    use_prior_map: false
+    modified_map_array_topic: "modified_map_array"
+    initial_map_pcd_path: ""
 
 graph_based_slam:
     ros__parameters:
