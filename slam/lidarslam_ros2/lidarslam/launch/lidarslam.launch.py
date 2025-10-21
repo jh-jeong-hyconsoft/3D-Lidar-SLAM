@@ -44,13 +44,6 @@ def generate_launch_description():
         output='screen'
         )
 
-    tf = launch_ros.actions.Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        arguments=['0','0','0','0','0','0','1','base_link','velodyne']
-        )
-
-
     graphbasedslam = launch_ros.actions.Node(
         package='graph_based_slam',
         executable='graph_based_slam_node',
@@ -64,18 +57,16 @@ def generate_launch_description():
         arguments=['-d', rviz_param_dir]
         )
 
-
     return launch.LaunchDescription([
         launch.actions.DeclareLaunchArgument(
             'mode',
-            default_value='outdoor',
+            default_value='indoor',
             description='Parameter profile: indoor | outdoor'),
         launch.actions.DeclareLaunchArgument(
             'main_param_dir',
             default_value=main_param_dir,
             description='Full path to main parameter file to load'),
         mapping,
-        #tf,
         graphbasedslam,
         rviz,
             ])
