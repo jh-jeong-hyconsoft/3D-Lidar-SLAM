@@ -135,6 +135,16 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   declare_parameter("stationary_rot_threshold", stationary_rot_threshold_);
   get_parameter("stationary_rot_threshold", stationary_rot_threshold_);
 
+  // Prior map support parameters
+  declare_parameter("max_submaps_to_keep", max_submaps_to_keep_);
+  get_parameter("max_submaps_to_keep", max_submaps_to_keep_);
+  declare_parameter("use_prior_map", use_prior_map_);
+  get_parameter("use_prior_map", use_prior_map_);
+  declare_parameter("initial_map_pcd_path", initial_map_pcd_path_);
+  get_parameter("initial_map_pcd_path", initial_map_pcd_path_);
+  declare_parameter("modified_map_array_topic", modified_map_array_topic_);
+  get_parameter("modified_map_array_topic", modified_map_array_topic_);
+
   std::cout << "registration_method:" << registration_method_ << std::endl;
   std::cout << "ndt_resolution[m]:" << ndt_resolution << std::endl;
   std::cout << "ndt_num_threads:" << ndt_num_threads << std::endl;
@@ -170,6 +180,10 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   std::cout << "enable_stationary_check:" << std::boolalpha << enable_stationary_check_ << std::endl;
   std::cout << "stationary_trans_threshold[m]:" << stationary_trans_threshold_ << std::endl;
   std::cout << "stationary_rot_threshold[rad]:" << stationary_rot_threshold_ << std::endl;
+  std::cout << "use_prior_map:" << std::boolalpha << use_prior_map_ << std::endl;
+  std::cout << "initial_map_pcd_path:" << initial_map_pcd_path_ << std::endl;
+  std::cout << "modified_map_array_topic:" << modified_map_array_topic_ << std::endl;
+  std::cout << "max_submaps_to_keep:" << max_submaps_to_keep_ << std::endl;
   std::cout << "------------------" << std::endl;
 
   if (registration_method_ == "NDT") {
@@ -357,6 +371,18 @@ void ScanMatcherComponent::initializePubSub()
       rclcpp::KeepLast(
         1)).reliable());
   path_pub_ = create_publisher<nav_msgs::msg::Path>(path_topic_, rclcpp::QoS(10));
+
+  // Subscribe to modified map array from graph_based_slam
+  if (use_prior_map_) {
+    modified_map_array_sub_ = create_subscription<lidarslam_msgs::msg::MapArray>(
+      modified_map_array_topic_, rclcpp::QoS(rclcpp::KeepLast(1)).reliable(),
+      std::bind(&ScanMatcherComponent::modifiedMapArrayCallback, this, std::placeholders::_1));
+    
+    // Load initial map if provided
+    if (!initial_map_pcd_path_.empty()) {
+      loadInitialMapFromPCD(initial_map_pcd_path_);
+    }
+  }
 }
 
 void ScanMatcherComponent::receiveCloud(
@@ -623,6 +649,10 @@ void ScanMatcherComponent::updateMap(
   submap.cloud.header.frame_id = global_frame_id_;
   map_array_msg_.header.stamp = corrent_pose_stamped.header.stamp;
   map_array_msg_.submaps.push_back(submap);
+  
+  // Trim old submaps if needed
+  trimSubmaps();
+  
   map_array_pub_->publish(map_array_msg_);
 
   is_map_updated_ = true;
@@ -749,6 +779,95 @@ void ScanMatcherComponent::publishMap()
   pcl::toROSMsg(*map_ptr, *map_msg_ptr);
   map_msg_ptr->header.frame_id = global_frame_id_;
   map_pub_->publish(*map_msg_ptr);
+}
+
+void ScanMatcherComponent::loadInitialMapFromPCD(const std::string& pcd_path)
+{
+  RCLCPP_INFO(get_logger(), "Loading initial map from: %s", pcd_path.c_str());
+  
+  pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>());
+  if (pcl::io::loadPCDFile<pcl::PointXYZI>(pcd_path, *cloud) == -1) {
+    RCLCPP_ERROR(get_logger(), "Failed to load PCD file: %s", pcd_path.c_str());
+    return;
+  }
+  
+  RCLCPP_INFO(get_logger(), "Loaded %zu points from PCD", cloud->size());
+  
+  // Create a single submap from the loaded cloud
+  lidarslam_msgs::msg::SubMap submap;
+  submap.header.stamp = this->now();
+  submap.header.frame_id = global_frame_id_;
+  submap.distance = 0.0;
+  
+  // Set identity pose for the initial map
+  submap.pose.position.x = 0.0;
+  submap.pose.position.y = 0.0;
+  submap.pose.position.z = 0.0;
+  submap.pose.orientation.x = 0.0;
+  submap.pose.orientation.y = 0.0;
+  submap.pose.orientation.z = 0.0;
+  submap.pose.orientation.w = 1.0;
+  
+  // Convert to ROS message
+  sensor_msgs::msg::PointCloud2 cloud_msg;
+  pcl::toROSMsg(*cloud, cloud_msg);
+  submap.cloud = cloud_msg;
+  
+  // Initialize map_array_msg_
+  map_array_msg_.header = submap.header;
+  map_array_msg_.submaps.clear();
+  map_array_msg_.submaps.push_back(submap);
+  
+  // Set as targeted cloud for registration
+  registration_->setInputTarget(cloud);
+  
+  RCLCPP_INFO(get_logger(), "Initial map loaded and set as registration target");
+}
+
+void ScanMatcherComponent::modifiedMapArrayCallback(const lidarslam_msgs::msg::MapArray::SharedPtr msg)
+{
+  RCLCPP_DEBUG(get_logger(), "Received modified map array with %zu submaps", msg->submaps.size());
+  
+  // Update map_array_msg_ with the optimized map from graph_based_slam
+  map_array_msg_ = *msg;
+  
+  // Reconstruct targeted_cloud from updated submaps
+  pcl::PointCloud<pcl::PointXYZI>::Ptr updated_target(new pcl::PointCloud<pcl::PointXYZI>());
+  
+  for (const auto& submap : msg->submaps) {
+    pcl::PointCloud<pcl::PointXYZI>::Ptr submap_cloud(new pcl::PointCloud<pcl::PointXYZI>());
+    pcl::PointCloud<pcl::PointXYZI>::Ptr transformed_cloud(new pcl::PointCloud<pcl::PointXYZI>());
+    
+    pcl::fromROSMsg(submap.cloud, *submap_cloud);
+    
+    Eigen::Affine3d affine;
+    tf2::fromMsg(submap.pose, affine);
+    pcl::transformPointCloud(*submap_cloud, *transformed_cloud, affine.matrix().cast<float>());
+    
+    *updated_target += *transformed_cloud;
+  }
+  
+  if (updated_target->size() > 0) {
+    registration_->setInputTarget(updated_target);
+    RCLCPP_DEBUG(get_logger(), "Updated registration target with %zu points", updated_target->size());
+  }
+}
+
+void ScanMatcherComponent::trimSubmaps()
+{
+  if (max_submaps_to_keep_ <= 0) {
+    return;  // No trimming
+  }
+  
+  if (static_cast<int>(map_array_msg_.submaps.size()) > max_submaps_to_keep_) {
+    int to_remove = map_array_msg_.submaps.size() - max_submaps_to_keep_;
+    map_array_msg_.submaps.erase(
+      map_array_msg_.submaps.begin(),
+      map_array_msg_.submaps.begin() + to_remove);
+    
+    RCLCPP_DEBUG(get_logger(), "Trimmed %d submaps, keeping %d", 
+                 to_remove, max_submaps_to_keep_);
+  }
 }
 
 }

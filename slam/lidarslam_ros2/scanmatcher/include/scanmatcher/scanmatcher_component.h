@@ -216,11 +216,23 @@ private:
     Eigen::Matrix4f previous_final_transformation_ {Eigen::Matrix4f::Identity()};
     bool has_previous_transformation_ {false};
 
+    // Prior map support
+    bool use_prior_map_ {false};
+    std::string initial_map_pcd_path_ {""};
+    std::string modified_map_array_topic_ {"modified_map_array"};
+    int max_submaps_to_keep_ {50};
+    rclcpp::Subscription<lidarslam_msgs::msg::MapArray>::SharedPtr modified_map_array_sub_;
+
     // Helper function for 2D pose projection
     Eigen::Matrix4f projectTo2D(const Eigen::Matrix4f& pose_3d);
     
     // Helper function to check if robot is stationary
     bool isStationary(const Eigen::Matrix4f& current_trans, const Eigen::Matrix4f& previous_trans);
+
+    // Helper functions for prior map support
+    void loadInitialMapFromPCD(const std::string& pcd_path);
+    void modifiedMapArrayCallback(const lidarslam_msgs::msg::MapArray::SharedPtr msg);
+    void trimSubmaps();
 
   };
 }
