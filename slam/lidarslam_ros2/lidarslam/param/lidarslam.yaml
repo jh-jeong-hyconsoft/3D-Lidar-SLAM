@@ -29,7 +29,7 @@ scan_matcher:
     publish_tf: false
     debug_flag: true
     # topics
-    input_cloud_topic: "/ouster/segmented_points"
+    input_cloud_topic: "/ouster/points"
     imu_topic: "/ouster/imu"
     initial_pose_topic: "/initial_pose"
     pose_topic: "current_pose"
