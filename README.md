@@ -98,6 +98,13 @@ ros2 launch lidarslam lidarslam.launch.py \
 - `max_submaps_to_keep`을 설정하여 메모리 사용량을 제한할 수 있습니다.
 - 맵 업데이트 후 주기적으로 `/map_save` 서비스를 호출하여 변경사항을 저장하세요.
 
+#### 동작 원리
+- **사전 맵 로드**: PCD 파일을 로드하고 `vg_size_for_map` 크기로 다운샘플링
+- **로컬 매칭**: 최근 `num_targeted_cloud`개 서브맵만 registration target으로 사용 (기본 20개)
+- **사전 맵 보호**: 첫 번째 서브맵(사전 맵)은 trimming에서 제외되어 항상 유지
+- **메모리 관리**: 사전 맵(1개) + 새 서브맵(`max_submaps_to_keep`개) 유지, 초과 시 오래된 것부터 제거
+- **넓은 맵 처리**: 전체 맵이 아닌 최근 서브맵들만 사용하므로 넓은 환경에서도 실시간 처리 가능
+
 
 ### 5) IO
 - frontend(scan-matcher) 

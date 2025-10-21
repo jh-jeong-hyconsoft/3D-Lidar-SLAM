@@ -798,6 +798,16 @@ void ScanMatcherComponent::loadInitialMapFromPCD(const std::string& pcd_path)
   
   RCLCPP_INFO(get_logger(), "Loaded %zu points from PCD", cloud->size());
   
+  // Downsample the prior map to reduce computational load
+  pcl::PointCloud<pcl::PointXYZI>::Ptr downsampled_cloud(new pcl::PointCloud<pcl::PointXYZI>());
+  pcl::VoxelGrid<pcl::PointXYZI> voxel_grid;
+  voxel_grid.setLeafSize(vg_size_for_map_, vg_size_for_map_, vg_size_for_map_);
+  voxel_grid.setInputCloud(cloud);
+  voxel_grid.filter(*downsampled_cloud);
+  
+  RCLCPP_INFO(get_logger(), "Downsampled to %zu points (voxel size: %.3f m)", 
+              downsampled_cloud->size(), vg_size_for_map_);
+  
   // Create a single submap from the loaded cloud
   lidarslam_msgs::msg::SubMap submap;
   submap.header.stamp = this->now();
@@ -813,9 +823,9 @@ void ScanMatcherComponent::loadInitialMapFromPCD(const std::string& pcd_path)
   submap.pose.orientation.z = 0.0;
   submap.pose.orientation.w = 1.0;
   
-  // Convert to ROS message
+  // Convert downsampled cloud to ROS message
   sensor_msgs::msg::PointCloud2 cloud_msg;
-  pcl::toROSMsg(*cloud, cloud_msg);
+  pcl::toROSMsg(*downsampled_cloud, cloud_msg);
   submap.cloud = cloud_msg;
   
   // Initialize map_array_msg_
@@ -823,8 +833,8 @@ void ScanMatcherComponent::loadInitialMapFromPCD(const std::string& pcd_path)
   map_array_msg_.submaps.clear();
   map_array_msg_.submaps.push_back(submap);
   
-  // Set as targeted cloud for registration
-  registration_->setInputTarget(cloud);
+  // Set downsampled cloud as targeted cloud for registration
+  registration_->setInputTarget(downsampled_cloud);
   
   RCLCPP_INFO(get_logger(), "Initial map loaded and set as registration target");
   
