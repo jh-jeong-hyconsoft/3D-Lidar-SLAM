@@ -650,8 +650,10 @@ void ScanMatcherComponent::updateMap(
   map_array_msg_.header.stamp = corrent_pose_stamped.header.stamp;
   map_array_msg_.submaps.push_back(submap);
   
-  // Trim old submaps if needed
-  trimSubmaps();
+  // Trim old submaps if needed (only when prior map is enabled)
+  if (use_prior_map_ && max_submaps_to_keep_ > 0) {
+    trimSubmaps();
+  }
   
   map_array_pub_->publish(map_array_msg_);
 
