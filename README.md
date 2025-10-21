@@ -56,43 +56,46 @@ source install/setup.bash
 # indoor config file: lidarslam_indoor.yaml
 # outdoor cinfig file: lidarslam_outdoor
 ros2 launch lidarslam lidarslam.launch.py mode:=outdoor
-
-### io
-
-# frontend(scan-matcher) 
-- input  
+```
+### 4) IO
+- frontend(scan-matcher) 
+- input
+```yaml
 /input_cloud  (sensor_msgs/PointCloud2)  
 /tf(from "base_link" to LiDAR's frame)  
 /initial_pose  (geometry_msgs/PoseStamed)(optional)  
 /imu  (sensor_msgs/Imu)(optional)  
 /tf(from "odom" to "base_link")(Odometry)
 /tf(from "map" to "odom")(map)
-
-- output  
+```
+- output
+```yaml  
 /current_pose_cov (geometry_msgs/PoseWithCovarianceStamped)  
 /map  (sensor_msgs/PointCloud2)  
 /path  (nav_msgs/Path)  
 /tf(from "map" to "base_link")  
 /map_array(lidarslam_msgs/MapArray)
-
-# backend(graph-based-slam)
-- input  
+```
+- backend(graph-based-slam)
+- input
+```yaml  
 /map_array(lidarslam_msgs/MapArray)
-- output  
+```
+- output
+```yaml  
 /modified_path  (nav_msgs/Path)   
 /modified_map  (sensor_msgs/PointCloud2)  
-
-- srv  
-/map_save  (std_srvs/Empty)　　
-
-# how to save the map
-
-`pose_graph.g2o` and `map.pcd` are saved in loop closing or using the following service call.
-
 ```
+- srv
+```yaml
+/map_save  (std_srvs/Empty)　　
+```
+- how to save the map
+  - `pose_graph.g2o` and `map.pcd` are saved in loop closing or using the following service call.
+```bash
+source install/setup.bash
 ros2 service call /map_save std_srvs/Empty
 ```
-
 자세한 입출력/파라미터 설명은 원본 README(`slam/lidarslam_ros2/README.md`)를 참고하세요.
-
+---
 ## Nav2
