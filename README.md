@@ -96,6 +96,6 @@ ros2 launch lidarslam lidarslam.launch.py mode:=outdoor
 source install/setup.bash
 ros2 service call /map_save std_srvs/Empty
 ```
-자세한 입출력/파라미터 설명은 원본 README(`slam/lidarslam_ros2/README.md`)를 참고하세요.
+- 자세한 입출력/파라미터 설명은 원본 README(`slam/lidarslam_ros2/README.md`)를 참고하세요.
 ---
 ## Nav2
