@@ -129,6 +129,9 @@ private:
     // pose graph optimization parameter
     int num_adjacent_pose_cnstraints_;
     bool use_save_map_in_loop_ {true};
+    
+    // memory management (0 = unlimited, suitable for Jetson with large RAM)
+    int max_submaps_in_graph_ {0};  // Maximum submaps to keep in graph_based_slam
 
     bool initial_map_array_received_ {false};
     bool is_map_array_updated_ {false};

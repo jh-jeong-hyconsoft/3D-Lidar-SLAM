@@ -55,6 +55,7 @@ GraphBasedSlamComponent::GraphBasedSlamComponent(const rclcpp::NodeOptions & opt
   std::cout << "search_submap_num:" << search_submap_num_ << std::endl;
   std::cout << "num_adjacent_pose_cnstraints:" << num_adjacent_pose_cnstraints_ << std::endl;
   std::cout << "use_save_map_in_loop:" << std::boolalpha << use_save_map_in_loop_ << std::endl;
+  std::cout << "max_submaps_in_graph:" << max_submaps_in_graph_ << std::endl;
   std::cout << "debug_flag:" << std::boolalpha << debug_flag_ << std::endl;
   std::cout << "------------------" << std::endl;
 
@@ -144,6 +145,20 @@ void GraphBasedSlamComponent::initializePubSub()
         }
         
         map_array_msg_.header = msg_ptr->header;
+      }
+      
+      // Memory management: trim old submaps if exceeds limit
+      if (max_submaps_in_graph_ > 0 && 
+          static_cast<int>(map_array_msg_.submaps.size()) > max_submaps_in_graph_) {
+        int to_remove = map_array_msg_.submaps.size() - max_submaps_in_graph_;
+        // Keep the first submap (prior map if loaded), remove from position 1
+        map_array_msg_.submaps.erase(
+          map_array_msg_.submaps.begin() + 1,
+          map_array_msg_.submaps.begin() + 1 + to_remove);
+        
+        RCLCPP_INFO(get_logger(), 
+                    "Trimmed %d submaps in graph_based_slam, keeping %zu (max: %d)",
+                    to_remove, map_array_msg_.submaps.size(), max_submaps_in_graph_);
       }
       
       is_map_array_updated_ = true;
