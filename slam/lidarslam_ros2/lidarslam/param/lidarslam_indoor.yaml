@@ -58,10 +58,6 @@ scan_matcher:
     enable_stationary_check: true
     stationary_trans_threshold: 0.02
     stationary_rot_threshold: 0.02
-    # Prior map support (experimental)
-    max_submaps_to_keep: 50
-    use_prior_map: false
-    modified_map_array_topic: "modified_map_array"
 
 graph_based_slam:
   ros__parameters:

@@ -135,15 +135,11 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   declare_parameter("stationary_rot_threshold", stationary_rot_threshold_);
   get_parameter("stationary_rot_threshold", stationary_rot_threshold_);
 
-  // Prior map support parameters
-  declare_parameter("max_submaps_to_keep", max_submaps_to_keep_);
-  get_parameter("max_submaps_to_keep", max_submaps_to_keep_);
-  declare_parameter("use_prior_map", use_prior_map_);
-  get_parameter("use_prior_map", use_prior_map_);
-  declare_parameter("initial_map_pcd_path", initial_map_pcd_path_);
-  get_parameter("initial_map_pcd_path", initial_map_pcd_path_);
-  declare_parameter("modified_map_array_topic", modified_map_array_topic_);
-  get_parameter("modified_map_array_topic", modified_map_array_topic_);
+  // Prior map support parameters (using defaults, not from YAML to avoid graph_based_slam conflicts)
+  max_submaps_to_keep_ = 50;
+  use_prior_map_ = false;
+  initial_map_pcd_path_ = "/path/to/map.pcd";
+  modified_map_array_topic_ = "modified_map_array";
 
   std::cout << "registration_method:" << registration_method_ << std::endl;
   std::cout << "ndt_resolution[m]:" << ndt_resolution << std::endl;
@@ -180,10 +176,6 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   std::cout << "enable_stationary_check:" << std::boolalpha << enable_stationary_check_ << std::endl;
   std::cout << "stationary_trans_threshold[m]:" << stationary_trans_threshold_ << std::endl;
   std::cout << "stationary_rot_threshold[rad]:" << stationary_rot_threshold_ << std::endl;
-  std::cout << "use_prior_map:" << std::boolalpha << use_prior_map_ << std::endl;
-  std::cout << "initial_map_pcd_path:" << initial_map_pcd_path_ << std::endl;
-  std::cout << "modified_map_array_topic:" << modified_map_array_topic_ << std::endl;
-  std::cout << "max_submaps_to_keep:" << max_submaps_to_keep_ << std::endl;
   std::cout << "------------------" << std::endl;
 
   if (registration_method_ == "NDT") {
