@@ -871,14 +871,26 @@ void ScanMatcherComponent::trimSubmaps()
     return;  // No trimming
   }
   
-  if (static_cast<int>(map_array_msg_.submaps.size()) > max_submaps_to_keep_) {
-    int to_remove = map_array_msg_.submaps.size() - max_submaps_to_keep_;
+  // Calculate actual limit: if prior map is loaded, keep it + (max_submaps_to_keep - 1) new submaps
+  int effective_limit = max_submaps_to_keep_;
+  int start_index = 0;
+  
+  if (use_prior_map_ && !map_array_msg_.submaps.empty()) {
+    // Protect the first submap (prior map) from trimming
+    effective_limit = max_submaps_to_keep_ + 1;  // +1 for the prior map
+    start_index = 1;  // Start trimming from the second submap
+  }
+  
+  if (static_cast<int>(map_array_msg_.submaps.size()) > effective_limit) {
+    int to_remove = map_array_msg_.submaps.size() - effective_limit;
+    // Remove oldest submaps (excluding the first one if it's a prior map)
     map_array_msg_.submaps.erase(
-      map_array_msg_.submaps.begin(),
-      map_array_msg_.submaps.begin() + to_remove);
+      map_array_msg_.submaps.begin() + start_index,
+      map_array_msg_.submaps.begin() + start_index + to_remove);
     
-    RCLCPP_DEBUG(get_logger(), "Trimmed %d submaps, keeping %d", 
-                 to_remove, max_submaps_to_keep_);
+    RCLCPP_DEBUG(get_logger(), "Trimmed %d submaps, keeping %d (prior_map protected: %s)", 
+                 to_remove, static_cast<int>(map_array_msg_.submaps.size()),
+                 use_prior_map_ ? "true" : "false");
   }
 }
 
