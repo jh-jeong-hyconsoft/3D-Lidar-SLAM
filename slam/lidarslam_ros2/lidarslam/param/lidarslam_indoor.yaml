@@ -61,6 +61,7 @@ scan_matcher:
     # Test parameters
     test_dummy_param: 123
     use_prior_map: false
+    initial_map_pcd_path: ""
 
 graph_based_slam:
   ros__parameters:
