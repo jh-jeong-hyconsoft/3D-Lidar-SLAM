@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.1 - 2025-10-21
+
+### Added
+- slam(lidarslam): `lidarslam_indoor.yaml`, `lidarslam_outdoor.yaml` 파라미터 파일 추가.
+
+### Changed
+- launch(lidarslam): `lidarslam.launch.py` 파라미터/구성 정리 및 안정화.
+- params(lidarslam): `lidarslam.yaml` 일부 기본값 조정.
+- docs(README): 한국어 문단 서식 정리 및 사용 설명 보완.
+
 ## v0.1.0 - 2025-10-14
 
 ### Added
