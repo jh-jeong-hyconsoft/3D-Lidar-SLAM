@@ -112,8 +112,40 @@ void GraphBasedSlamComponent::initializePubSub()
     [this](const typename lidarslam_msgs::msg::MapArray::SharedPtr msg_ptr) -> void
     {
       std::lock_guard<std::mutex> lock(mtx_);
-      map_array_msg_ = *msg_ptr;
-      initial_map_array_received_ = true;
+      
+      if (!initial_map_array_received_) {
+        // First time: copy all submaps
+        map_array_msg_ = *msg_ptr;
+        initial_map_array_received_ = true;
+      } else {
+        // Subsequent updates: append only new submaps
+        size_t existing_size = map_array_msg_.submaps.size();
+        size_t incoming_size = msg_ptr->submaps.size();
+        
+        // Check if there are new submaps
+        if (incoming_size > 0) {
+          // Find new submaps by comparing distance values
+          for (size_t i = 0; i < incoming_size; ++i) {
+            const auto& incoming_submap = msg_ptr->submaps[i];
+            bool is_new = true;
+            
+            // Check if this submap already exists (by distance)
+            for (const auto& existing_submap : map_array_msg_.submaps) {
+              if (std::abs(incoming_submap.distance - existing_submap.distance) < 0.01) {
+                is_new = false;
+                break;
+              }
+            }
+            
+            if (is_new) {
+              map_array_msg_.submaps.push_back(incoming_submap);
+            }
+          }
+        }
+        
+        map_array_msg_.header = msg_ptr->header;
+      }
+      
       is_map_array_updated_ = true;
     };
 
