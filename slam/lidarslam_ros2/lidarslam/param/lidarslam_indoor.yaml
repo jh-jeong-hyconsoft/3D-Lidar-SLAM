@@ -62,6 +62,7 @@ scan_matcher:
     use_prior_map: false
     initial_map_pcd_path: ""
     modified_map_array_topic: "modified_map_array"
+    max_submaps_to_keep: 50
 
 graph_based_slam:
   ros__parameters:
