@@ -60,8 +60,6 @@ scan_matcher:
     stationary_rot_threshold: 0.02
     # Prior map support (experimental)
     max_submaps_to_keep: 50
-    use_prior_map: false
-    initial_map_pcd_path: "/path/to/map.pcd"
 
 graph_based_slam:
   ros__parameters:
