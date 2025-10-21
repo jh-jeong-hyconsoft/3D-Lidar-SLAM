@@ -57,7 +57,49 @@ source install/setup.bash
 # outdoor cinfig file: lidarslam_outdoor
 ros2 launch lidarslam lidarslam.launch.py mode:=outdoor
 ```
-### 4) IO
+
+### 4) 사전 맵을 활용한 하이브리드 SLAM (실험적 기능)
+
+사전 맵을 로드하여 위치 추정과 동시에 맵을 업데이트할 수 있습니다.
+
+#### 워크플로우
+1. **초기 맵핑**: SLAM을 진행하여 맵 저장
+```bash
+ros2 launch lidarslam lidarslam.launch.py
+ros2 service call /map_save std_srvs/Empty
+# map.pcd와 pose_graph.g2o가 저장됨
+```
+
+2. **사전 맵 활용**: 저장한 맵을 로드하여 SLAM 재시작
+```bash
+# 커맨드 라인으로 파라미터 전달
+ros2 launch lidarslam lidarslam.launch.py \
+  use_prior_map:=true \
+  initial_map_pcd_path:=/path/to/saved/map.pcd \
+  max_submaps_to_keep:=50
+```
+
+또는 `prior_map.yaml`을 수정하여 사용:
+```bash
+# slam/lidarslam_ros2/lidarslam/param/prior_map.yaml 편집
+# use_prior_map: true
+# initial_map_pcd_path: "/absolute/path/to/map.pcd"
+
+# 런치 시 추가 파라미터 파일 로드 (TODO: 런치 파일 통합 필요)
+```
+
+#### 파라미터 설명
+- `use_prior_map`: 사전 맵 사용 여부 (기본값: `false`)
+- `initial_map_pcd_path`: 초기 맵 PCD 파일 절대 경로
+- `max_submaps_to_keep`: 메모리에 유지할 최대 서브맵 개수 (0 = 무제한, 기본값: 50)
+
+#### 주의사항
+- 사전 맵은 **현재 환경과 유사**해야 정합이 안정적입니다.
+- `max_submaps_to_keep`을 설정하여 메모리 사용량을 제한할 수 있습니다.
+- 맵 업데이트 후 주기적으로 `/map_save` 서비스를 호출하여 변경사항을 저장하세요.
+
+
+### 5) IO
 - frontend(scan-matcher) 
 - input
 ```yaml

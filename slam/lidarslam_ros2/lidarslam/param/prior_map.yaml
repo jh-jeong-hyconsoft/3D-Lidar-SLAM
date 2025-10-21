@@ -1,0 +1,20 @@
+# Prior map configuration for scanmatcher
+# This file should be loaded separately by scanmatcher_node only
+# Usage: ros2 run scanmatcher scanmatcher_node --ros-args --params-file prior_map.yaml
+
+scanmatcher_prior_map:
+  ros__parameters:
+    # Maximum number of submaps to keep in memory (0 = unlimited)
+    max_submaps_to_keep: 50
+    
+    # Enable prior map loading and continuous update
+    use_prior_map: false
+    
+    # Path to initial map PCD file (absolute path recommended)
+    # Example: "/home/user/maps/my_map.pcd"
+    initial_map_pcd_path: "/path/to/map.pcd"
+    
+    # Topic name for receiving modified map array from graph_based_slam
+    # (This is for future loop closure integration)
+    modified_map_array_topic: "modified_map_array"
+
