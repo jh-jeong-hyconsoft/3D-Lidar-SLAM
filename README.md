@@ -13,9 +13,8 @@ navigation repository
 ### 1) 기존 오픈소스 대비 변경 사항
 원본: [lidarslam_ros2](https://github.com/rsasaki0109/lidarslam_ros2)
 
-- 입력 토픽을 Ouster에 맞춤
-  - `input_cloud_topic`: `/ouster/segmented_points`
-  - `imu_topic`: `/ouster/imu`
+- 'output_pose' 공분산 추정 추가
+  - 분산 = max(floor, scale * fitness / n_pts)
 - 정합 안정화 기능 추가 및 파라미터 연동
   - 2D 모드(모바일 로봇 평면 가정) 적용 옵션
   - 수렴 여부 확인, 피트니스 스코어 검증(임계값 기반)
@@ -24,9 +23,7 @@ navigation repository
   - 예: `ndt_resolution`, `vg_size_for_input`, `vg_size_for_map`, `map_publish_period`, `num_targeted_cloud` 등
 - 런치 구성 정리
   - 스캔매처는 파라미터로 입력 토픽을 지정(리맵 최소화)
-  - `tf` 노드는 비활성화(`#tf,`)
-- 코드 정리
-  - 오탈자 수정: `corrent_pose_stamped_` → `current_pose_stamped_`
+  - `tf` 노드는 비활성화
 
 참고 커밋
 - launch(lidarslam): remap 제거/파라미터 기반 입력, TF 임시 비활성화
@@ -55,24 +52,46 @@ source install/setup.bash
 
 ### 3) 실행 방법(예: Ouster 기반 매핑)
 ```bash
-# 기본 파라미터로 실행
-ros2 launch lidarslam lidarslam.launch.py
+# indoor, outdoor 지정 default indoor
+# indoor config file: lidarslam_indoor.yaml
+# outdoor cinfig file: lidarslam_outdoor
+ros2 launch lidarslam lidarslam.launch.py mode:=outdoor
 
-# 또는 명시적으로 파라미터 경로 지정
-ros2 launch lidarslam lidarslam.launch.py \
-  main_param_dir:=$(ros2 pkg prefix lidarslam)/share/lidarslam/param/lidarslam.yaml
+### io
+
+# frontend(scan-matcher) 
+- input  
+/input_cloud  (sensor_msgs/PointCloud2)  
+/tf(from "base_link" to LiDAR's frame)  
+/initial_pose  (geometry_msgs/PoseStamed)(optional)  
+/imu  (sensor_msgs/Imu)(optional)  
+/tf(from "odom" to "base_link")(Odometry)
+/tf(from "map" to "odom")(map)
+
+- output  
+/current_pose_cov (geometry_msgs/PoseWithCovarianceStamped)  
+/map  (sensor_msgs/PointCloud2)  
+/path  (nav_msgs/Path)  
+/tf(from "map" to "base_link")  
+/map_array(lidarslam_msgs/MapArray)
+
+# backend(graph-based-slam)
+- input  
+/map_array(lidarslam_msgs/MapArray)
+- output  
+/modified_path  (nav_msgs/Path)   
+/modified_map  (sensor_msgs/PointCloud2)  
+
+- srv  
+/map_save  (std_srvs/Empty)　　
+
+# how to save the map
+
+`pose_graph.g2o` and `map.pcd` are saved in loop closing or using the following service call.
+
 ```
-
-- 필요한 토픽
-  - `/ouster/segmented_points` (sensor_msgs/PointCloud2)
-  - `/ouster/imu` (sensor_msgs/Imu, 선택)
-  - `/initial_pose` (geometry_msgs/PoseStamped, 선택)
-- 출력 토픽
-  - `/current_pose`, `/map`, `/path` 등
-- 맵 저장
-  ```bash
-  ros2 service call /map_save std_srvs/Empty
-  ```
+ros2 service call /map_save std_srvs/Empty
+```
 
 자세한 입출력/파라미터 설명은 원본 README(`slam/lidarslam_ros2/README.md`)를 참고하세요.
 
