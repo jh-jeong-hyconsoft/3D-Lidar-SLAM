@@ -182,6 +182,8 @@ ScanMatcherComponent::ScanMatcherComponent(const rclcpp::NodeOptions & options)
   std::cout << "enable_stationary_check:" << std::boolalpha << enable_stationary_check_ << std::endl;
   std::cout << "stationary_trans_threshold[m]:" << stationary_trans_threshold_ << std::endl;
   std::cout << "stationary_rot_threshold[rad]:" << stationary_rot_threshold_ << std::endl;
+  std::cout << "==================" << std::endl;
+  std::cout << "Prior Map Settings" << std::endl;
   std::cout << "use_prior_map:" << std::boolalpha << use_prior_map_ << std::endl;
   std::cout << "initial_map_pcd_path:" << initial_map_pcd_path_ << std::endl;
   std::cout << "max_submaps_to_keep:" << max_submaps_to_keep_ << std::endl;
@@ -825,6 +827,13 @@ void ScanMatcherComponent::loadInitialMapFromPCD(const std::string& pcd_path)
   registration_->setInputTarget(cloud);
   
   RCLCPP_INFO(get_logger(), "Initial map loaded and set as registration target");
+  
+  // Publish the initial map immediately so it appears in RViz
+  RCLCPP_INFO(get_logger(), "Publishing initial map to RViz...");
+  publishMap();
+  
+  // Also publish map_array for graph_based_slam
+  map_array_pub_->publish(map_array_msg_);
 }
 
 void ScanMatcherComponent::modifiedMapArrayCallback(const lidarslam_msgs::msg::MapArray::SharedPtr msg)
