@@ -40,6 +40,8 @@ GraphBasedSlamComponent::GraphBasedSlamComponent(const rclcpp::NodeOptions & opt
   get_parameter("num_adjacent_pose_cnstraints", num_adjacent_pose_cnstraints_);
   declare_parameter("use_save_map_in_loop", true);
   get_parameter("use_save_map_in_loop", use_save_map_in_loop_);
+  declare_parameter("max_submaps_in_graph", 0);
+  get_parameter("max_submaps_in_graph", max_submaps_in_graph_);
   declare_parameter("debug_flag", false);
   get_parameter("debug_flag", debug_flag_);
 
@@ -199,8 +201,9 @@ void GraphBasedSlamComponent::searchLoop()
   }
   is_map_array_updated_ = false;
 
-  lidarslam_msgs::msg::MapArray map_array_msg = map_array_msg_;
+  // Lock을 먼저 걸어서 복사 중 Race Condition 방지
   std::lock_guard<std::mutex> lock(mtx_);
+  lidarslam_msgs::msg::MapArray map_array_msg = map_array_msg_;
   int num_submaps = map_array_msg.submaps.size();
 
   if(debug_flag_)
@@ -254,8 +257,10 @@ void GraphBasedSlamComponent::searchLoop()
   if (is_candidate) {
     pcl::PointCloud<pcl::PointXYZI>::Ptr submap_clouds_ptr(new pcl::PointCloud<pcl::PointXYZI>);
     for (int j = 0; j <= 2 * search_submap_num_; ++j) {
-      if (id_min + j - search_submap_num_ < 0) {continue;}
-      auto near_submap = map_array_msg.submaps[id_min + j - search_submap_num_];
+      int idx = id_min + j - search_submap_num_;
+      // 배열 범위 체크: 하한과 상한 모두 확인
+      if (idx < 0 || idx >= num_submaps) {continue;}
+      auto near_submap = map_array_msg.submaps[idx];
       pcl::PointCloud<pcl::PointXYZI>::Ptr submap_cloud_ptr(new pcl::PointCloud<pcl::PointXYZI>);
       pcl::fromROSMsg(near_submap.cloud, *submap_cloud_ptr);
       pcl::PointCloud<pcl::PointXYZI>::Ptr transformed_submap_cloud_ptr(

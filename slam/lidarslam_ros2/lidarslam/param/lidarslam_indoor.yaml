@@ -27,7 +27,7 @@ scan_matcher:
     use_imu: false
     use_odom: false
     publish_tf: false
-    debug_flag: true
+    debug_flag: false
     # topics
     input_cloud_topic: "/ouster/points"
     imu_topic: "/ouster/imu"
@@ -58,6 +58,11 @@ scan_matcher:
     enable_stationary_check: true
     stationary_trans_threshold: 0.02
     stationary_rot_threshold: 0.02
+    # Prior map support (experimental)
+    max_submaps_to_keep: 50
+    use_prior_map: false
+    modified_map_array_topic: "modified_map_array"
+    initial_map_pcd_path: ""
 
 graph_based_slam:
   ros__parameters:
@@ -72,6 +77,7 @@ graph_based_slam:
     search_submap_num: 4
     num_adjacent_pose_cnstraints: 6
     use_save_map_in_loop: true
-    debug_flag: false
+    max_submaps_in_graph: 0         # 0 = 무제한
+    debug_flag: true
 
 
