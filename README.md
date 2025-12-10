@@ -1,10 +1,9 @@
-# lastmile_robot_navigation
+# ROBOT_SLAM
 
-navigation repository
+ROBOT_SLAM
 
 ## localization
 - **slam**
-- **nav2**
 
 ---
 
